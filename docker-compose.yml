@@ -1,0 +1,46 @@
+name: moodle
+
+services:
+  db:
+    image: mariadb:11.4
+    restart: unless-stopped
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?请在 .env 中设置 DB_ROOT_PASSWORD}
+      MARIADB_DATABASE: ${DB_NAME:-moodle}
+      MARIADB_USER: ${DB_USER:-moodleuser}
+      MARIADB_PASSWORD: ${DB_PASSWORD:?请在 .env 中设置 DB_PASSWORD}
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  moodle:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${HTTP_PORT:-8080}:80"
+    volumes:
+      - moodle-code:/var/www/moodle
+      - moodledata:/var/moodledata
+
+  cron:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      - moodle
+    command: ["bash", "-c", "while true; do php /var/www/moodle/admin/cli/cron.php || true; sleep 60; done"]
+    volumes:
+      - moodle-code:/var/www/moodle
+      - moodledata:/var/moodledata
+
+volumes:
+  db-data:
+  moodle-code:
+  moodledata:
